@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>STAR RACER - Pro Edition</title>
+    <style>
+        body { margin: 0; background: #000; display: flex; align-items: center; justify-content: center; height: 100vh; font-family: 'Arial Black', sans-serif; overflow: hidden; color: white; }
+        #gameContainer { position: relative; width: 400px; height: 600px; background: #222; overflow: hidden; box-shadow: 0 0 50px rgba(0,0,0,1); border: 2px solid #333; }
+        canvas { display: block; width: 400px; height: 600px; background: #222; }
+        
+        #fadeLayer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: black; opacity: 0; pointer-events: none; z-index: 100; transition: opacity 0.3s; }
+        .overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 20; text-align: center; background: rgba(0,0,0,0.85); }
+        .hidden { display: none !important; }
+        
+        h1 { line-height: 0.9; margin-bottom: 20px; text-transform: uppercase; font-style: italic; }
+        .star-text { font-size: 40px; color: #fff; display: block; text-shadow: 0 0 10px #00d2ff; }
+        .racer-text { font-size: 70px; color: #00d2ff; display: block; text-shadow: 0 0 20px #00d2ff; }
+
+        .stats-bar { font-family: monospace; color: #f1c40f; margin-bottom: 20px; font-size: 14px; }
+        .button-stack { display: flex; flex-direction: column; gap: 12px; width: 240px; }
+        
+        button { padding: 15px; font-size: 16px; background: #ff4757; color: white; border: none; cursor: pointer; border-radius: 4px; font-weight: bold; text-transform: uppercase; transition: 0.2s; box-shadow: 0 4px 0 #b33939; position: relative; }
+        button:hover { transform: translateY(-2px); filter: brightness(1.1); }
+        .mission-info { display: block; font-size: 10px; color: #00ff88; margin-top: 4px; font-family: sans-serif; }
+
+        #ingameUI { position: absolute; top: 10px; left: 10px; right: 10px; z-index: 10; pointer-events: none; font-family: monospace; }
+        .ui-row { display: flex; justify-content: space-between; font-size: 18px; text-shadow: 2px 2px black; }
+
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 90%; max-height: 380px; overflow-y: auto; padding: 10px; }
+        .item-card { background: #111; border: 2px solid #444; padding: 10px; border-radius: 5px; cursor: pointer; text-align: center; }
+        .item-card.selected { border-color: #00d2ff; background: #000; }
+
+        .shake { animation: shakeAnim 0.4s; }
+        @keyframes shakeAnim {
+            0%, 100% { transform: translate(0,0); }
+            20% { transform: translate(-8px, 5px); }
+            40% { transform: translate(8px, -5px); }
+            60% { transform: translate(-5px, 2px); }
+            80% { transform: translate(5px, -2px); }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="gameContainer">
+        <div id="fadeLayer"></div>
+
+        <div id="ingameUI" class="hidden">
+            <div class="ui-row">
+                <div id="uiScore">SCORE: 0</div>
+                <div id="uiRight" style="color: #f1c40f;">💰 0</div>
+            </div>
+            <div id="uiTimer" style="text-align: center; font-size: 24px; color: #ff4757; height: 30px;"></div>
+            <div id="uiPower" style="text-align: center; font-size: 14px; color: #00ff88; font-weight: bold;"></div>
+        </div>
+
+        <div id="startScreen" class="overlay" style="background: #111;">
+            <h1><span class="star-text">STAR</span><span class="racer-text">RACER</span></h1>
+            <div class="stats-bar">RECORD: <span id="txtHi">0</span> | COINS: <span id="txtCoins">0</span></div>
+            <div class="button-stack">
+                <button onclick="showModes()">PLAY</button>
+                <button style="background:#2e86de; box-shadow:0 4px 0 #1b4f72;" onclick="transitionTo('garage')">GARAGE</button>
+                <button style="background:#f39c12; box-shadow:0 4px 0 #a0660b;" onclick="transitionTo('shop')">SHOP</button>
+            </div>
+        </div>
+
+        <div id="pauseScreen" class="overlay hidden">
+            <h2 style="font-size: 40px;">PAUSED</h2>
+            <div class="button-stack">
+                <button onclick="togglePause()">RESUME</button>
+                <button style="background:#555; box-shadow:0 4px 0 #333;" onclick="togglePause(); transitionTo('menu')">MENU</button>
+            </div>
+        </div>
+
+        <div id="modeScreen" class="overlay hidden" style="background: #000;">
+            <h2 style="color: #00d2ff;">MODES</h2>
+            <div class="button-stack">
+                <button onclick="transitionTo('game', 'normal')">NORMAL</button>
+                <button style="background:#2e86de; box-shadow:0 4px 0 #1b4f72;" onclick="transitionTo('game', 'police')">
+                    POLICE <span class="mission-info">PASSED: <span id="countP">0</span></span>
+                </button>
+                <button style="background:#8e44ad; box-shadow:0 4px 0 #5b2c6f;" onclick="transitionTo('game', 'thief')">
+                    THIEF <span class="mission-info">PASSED: <span id="countT">0</span></span>
+                </button>
+                <button style="background:#555; box-shadow:0 4px 0 #333;" onclick="transitionTo('menu')">BACK</button>
+            </div>
+        </div>
+
+        <div id="shopScreen" class="overlay hidden"><h2>SHOP</h2><div class="grid" id="shopGrid"></div><button onclick="transitionTo('menu')">BACK</button></div>
+        <div id="garageScreen" class="overlay hidden"><h2>GARAGE</h2><div class="grid" id="garageGrid"></div><button onclick="transitionTo('menu')">BACK</button></div>
+
+        <div id="gameOverScreen" class="overlay hidden">
+            <h2 id="resMsg" style="font-size: 30px;"></h2>
+            <div class="button-stack">
+                <button id="btnRetry">RETRY</button>
+                <button style="background:#555; box-shadow:0 4px 0 #333;" onclick="transitionTo('menu')">MENU</button>
+            </div>
+        </div>
+
+        <canvas id="gameCanvas" width="400" height="600" class="hidden"></canvas>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const fadeLayer = document.getElementById('fadeLayer');
+
+        const CARS = [
+            { id: 0, name: "Recruit", color: "#ff4757", price: 0 },
+            { id: 1, name: "Neon GT", color: "#00ff88", price: 200 },
+            { id: 2, name: "Cobalt X", color: "#2e86de", price: 500 },
+            { id: 3, name: "Violet Venom", color: "#8e44ad", price: 800 },
+            { id: 4, name: "Golden Eagle", color: "#f1c40f", price: 1200 },
+            { id: 5, name: "Arctic Ice", color: "#ecf0f1", price: 1500 },
+            { id: 6, name: "Toxic Dart", color: "#a2ff00", price: 1800 },
+            { id: 7, name: "Carbon Shadow", color: "#333333", price: 2200 },
+            { id: 8, name: "Lava Beast", color: "#e67e22", price: 2600 },
+            { id: 9, name: "STAR LORD", color: "#00d2ff", price: 3000 }
+        ];
+
+        const CIVIL_COLORS = ['#3498db', '#95a5a6', '#27ae60', '#d35400', '#7f8c8d', '#1abc9c'];
+
+        let coins = parseInt(localStorage.getItem('sr_c')) || 0;
+        let hiScore = parseInt(localStorage.getItem('sr_h')) || 0;
+        let owned = JSON.parse(localStorage.getItem('sr_o')) || [0];
+        let selectedId = parseInt(localStorage.getItem('sr_s')) || 0;
+        let mP = parseInt(localStorage.getItem('sr_mp')) || 0;
+        let mT = parseInt(localStorage.getItem('sr_mt')) || 0;
+
+        let gameActive = false, isPaused = false, mode = 'normal', score = 0, curCoins = 0, timeLeft = 30;
+        let pLane = 2, pX = 175, pHP = 5, lastShot = 0, speed = 6;
+        let sMult = 1, cMult = 1, pTimer = 0;
+        let enemies = [], bullets = [], items = [], roadLines = [], particles = [];
+
+        function updateUI() {
+            document.getElementById('txtHi').innerText = hiScore;
+            document.getElementById('txtCoins').innerText = coins;
+            document.getElementById('countP').innerText = mP;
+            document.getElementById('countT').innerText = mT;
+        }
+
+        function showModes() {
+            document.getElementById('startScreen').classList.add('hidden');
+            document.getElementById('modeScreen').classList.remove('hidden');
+            updateUI();
+        }
+
+        function transitionTo(target, m = 'normal') {
+            fadeLayer.style.opacity = 1;
+            setTimeout(() => {
+                document.querySelectorAll('.overlay').forEach(o => o.classList.add('hidden'));
+                canvas.classList.add('hidden');
+                document.getElementById('ingameUI').classList.add('hidden');
+                
+                document.getElementById('uiTimer').innerText = "";
+                document.getElementById('uiPower').innerText = "";
+
+                if (target === 'menu') { document.getElementById('startScreen').classList.remove('hidden'); gameActive = false; updateUI(); }
+                if (target === 'game') { mode = m; startGame(); }
+                if (target === 'shop') { openShop(); document.getElementById('shopScreen').classList.remove('hidden'); }
+                if (target === 'garage') { openGarage(); document.getElementById('garageScreen').classList.remove('hidden'); }
+                fadeLayer.style.opacity = 0;
+            }, 300);
+        }
+
+        function togglePause() {
+            if (!gameActive) return;
+            isPaused = !isPaused;
+            document.getElementById('pauseScreen').classList.toggle('hidden', !isPaused);
+            if (!isPaused) requestAnimationFrame(loop);
+        }
+
+        function createExplosion(x, y, color) {
+            for(let i=0; i<15; i++) {
+                particles.push({
+                    x: x + 22, y: y + 37,
+                    vx: (Math.random() - 0.5) * 10,
+                    vy: (Math.random() - 0.5) * 10,
+                    life: 1.0,
+                    color: Math.random() > 0.5 ? color : '#ff6a00'
+                });
+            }
+        }
+
+        function openShop() {
+            const grid = document.getElementById('shopGrid'); grid.innerHTML = '';
+            CARS.forEach(c => {
+                const isOwned = owned.includes(c.id);
+                grid.innerHTML += `<div class="item-card">
+                    <div style="background:${c.color};width:30px;height:50px;margin:5px auto;"></div>
+                    <b>${c.name}</b><br>
+                    ${isOwned ? 'OWNED' : `<button onclick="buyCar(${c.id},${c.price})" style="padding:5px;font-size:12px;">💰${c.price}</button>`}
+                </div>`;
+            });
+        }
+        function buyCar(id, price) { if (coins >= price) { coins -= price; owned.push(id); localStorage.setItem('sr_c', coins); localStorage.setItem('sr_o', JSON.stringify(owned)); openShop(); } }
+        function openGarage() {
+            const grid = document.getElementById('garageGrid'); grid.innerHTML = '';
+            owned.forEach(id => {
+                const c = CARS[id];
+                grid.innerHTML += `<div class="item-card ${selectedId===id?'selected':''}" onclick="selCar(${id})">
+                    <div style="background:${c.color};width:30px;height:50px;margin:5px auto;"></div>
+                    <b>${c.name}</b>
+                </div>`;
+            });
+        }
+        function selCar(id) { selectedId = id; localStorage.setItem('sr_s', id); openGarage(); }
+
+        function startGame() {
+            gameActive = true; isPaused = false;
+            score = 0; curCoins = 0; timeLeft = 30; pHP = 5;
+            pLane = 2; speed = 6;
+            enemies = []; bullets = []; items = []; sMult = 1; cMult = 1; pTimer = 0; particles = [];
+            
+            canvas.classList.remove('hidden'); 
+            document.getElementById('ingameUI').classList.remove('hidden');
+            document.getElementById('uiTimer').innerText = "";
+            document.getElementById('uiPower').innerText = "";
+            
+            if (mode === 'police') {
+                for(let i=0; i<3; i++) enemies.push({x: 50+i*100, y: 100, hp: 6, lane: i+1, type: 'thief'});
+            } else if (mode === 'thief') {
+                for(let i=0; i<2; i++) enemies.push({x: 100+i*150, y: 450, hp: 5, lane: i+1, type: 'police', shotCooldown: 0});
+            }
+            loop();
+        }
+
+        // --- CORRECCIÓN DE DISPARO ---
+        document.addEventListener('keydown', e => {
+            if (e.code === 'KeyP') togglePause();
+            if (!gameActive || isPaused) return;
+            if (e.code === 'ArrowLeft' && pLane > 0) pLane--;
+            if (e.code === 'ArrowRight' && pLane < 4) pLane++;
+            
+            // Solo dispara si NO es el modo normal
+            if (e.code === 'ArrowUp' && mode !== 'normal') {
+                let now = Date.now();
+                if (now - lastShot > 500) {
+                    let bY = (mode === 'thief') ? 220 : 500;
+                    let bD = (mode === 'thief') ? 1 : -1;
+                    bullets.push({x: pX+22, y: bY, dir: bD, from: 'p'});
+                    lastShot = now;
+                }
+            }
+        });
+
+        for(let i=-100; i<600; i+=80) roadLines.push({y: i});
+
+        function loop() {
+            if (!gameActive || isPaused) return;
+            ctx.fillStyle = '#222'; ctx.fillRect(0, 0, 400, 600);
+            ctx.fillStyle = '#333'; ctx.fillRect(20, 0, 360, 600);
+            
+            roadLines.forEach(l => { l.y += speed; if (l.y > 600) l.y = -80; ctx.fillStyle = 'rgba(255,255,255,0.1)'; for(let i=1; i<5; i++) ctx.fillRect(i*80-1, l.y, 2, 40); });
+
+            pX += ((pLane * 80 + 17) - pX) * 0.15;
+            let playerY = (mode === 'thief') ? 150 : 500;
+            
+            let pType = (mode === 'police') ? 'police' : (mode === 'thief' ? 'thief' : 'normal');
+            drawCar(pX, playerY, pType === 'normal' ? CARS[selectedId].color : null, pType);
+
+            if (mode === 'normal') {
+                speed += 0.0015; 
+                if (Math.random() < 0.035) enemies.push({ x: Math.floor(Math.random()*5)*80+17, y: -100, type: 'normal', color: CIVIL_COLORS[Math.floor(Math.random()*CIVIL_COLORS.length)] });
+                if (Math.random() < 0.015) items.push({x: Math.floor(Math.random()*5)*80+40, y: -50, type: 'coin'});
+                if (Math.random() < 0.003) items.push({x: Math.floor(Math.random()*5)*80+40, y: -50, type: 'sPower'});
+                if (Math.random() < 0.003) items.push({x: Math.floor(Math.random()*5)*80+40, y: -50, type: 'cPower'});
+
+                if (pTimer > 0) {
+                    pTimer--;
+                    let label = (sMult > 1) ? "SCORE x3" : "COINS x3";
+                    document.getElementById('uiPower').innerText = label + " [" + Math.ceil(pTimer/60) + "s]";
+                } else { 
+                    sMult = 1; cMult = 1; 
+                    document.getElementById('uiPower').innerText = "";
+                }
+                score += (0.2 * sMult);
+            } else {
+                speed += 0.0005;
+                timeLeft -= 1/60; 
+                document.getElementById('uiTimer').innerText = Math.ceil(timeLeft);
+                if (timeLeft <= 0) (mode === 'thief') ? end('MISSION PASSED', true) : end('THIEFS ESCAPED', false);
+                if (enemies.length === 0) end('MISSION PASSED', true);
+            }
+
+            bullets.forEach((b, i) => {
+                b.y += b.dir * 10; ctx.fillStyle = 'yellow'; ctx.fillRect(b.x-2, b.y, 4, 15);
+                if (b.from === 'p') {
+                    enemies.forEach((e, ei) => { if (b.x > e.x && b.x < e.x+45 && b.y > e.y && b.y < e.y+75) { e.hp--; bullets.splice(i,1); if (e.hp <= 0) { createExplosion(e.x, e.y, e.color || '#e67e22'); enemies.splice(ei, 1); } } });
+                } else {
+                    if (b.x > pX && b.x < pX+45 && b.y > playerY && b.y < playerY+75) { pHP--; bullets.splice(i,1); if (pHP <= 0) { createExplosion(pX, playerY, CARS[selectedId].color); end('BUSTED!', false); } }
+                }
+            });
+
+            enemies.forEach((e, i) => {
+                if (mode === 'normal') { e.y += speed; if (e.y > 650) enemies.splice(i, 1); }
+                else {
+                    let agility = (mode === 'police') ? 0.08 : 0.05;
+                    let tx = e.lane * 80 + 17; e.x += (tx - e.x) * (agility + (30-timeLeft)*0.002);
+                    e.y = (mode==='police'?100:450) + Math.sin(Date.now()/400)*25;
+                    if (Math.random() < (mode === 'police' ? 0.02 : 0.01)) e.lane = Math.floor(Math.random()*5);
+                    if (e.type === 'police') {
+                        if (e.shotCooldown > 0) e.shotCooldown--;
+                        if (e.shotCooldown <= 0 && Math.random() < 0.1) { bullets.push({x: e.x+22, y: e.y+20, dir: -1, from: 'e'}); e.shotCooldown = 60; }
+                    }
+                }
+                if (Math.abs(pX-e.x)<40 && Math.abs(playerY-e.y)<70) { createExplosion(e.x, e.y, e.color || '#e67e22'); createExplosion(pX, playerY, CARS[selectedId].color); end('CRASHED', false); }
+                drawCar(e.x, e.y, e.color || null, e.type);
+            });
+
+            items.forEach((it, i) => {
+                it.y += speed;
+                if (it.type === 'coin') { ctx.fillStyle = '#f1c40f'; ctx.beginPath(); ctx.arc(it.x, it.y, 8, 0, 7); ctx.fill(); }
+                else if (it.type === 'sPower') { ctx.fillStyle = '#00ff88'; ctx.fillRect(it.x-10, it.y-10, 20, 20); ctx.fillStyle = 'black'; ctx.font = "bold 14px Arial"; ctx.fillText("S", it.x-5, it.y+5); }
+                else if (it.type === 'cPower') { ctx.fillStyle = '#f1c40f'; ctx.fillRect(it.x-10, it.y-10, 20, 20); ctx.fillStyle = 'black'; ctx.font = "bold 14px Arial"; ctx.fillText("C", it.x-5, it.y+5); }
+                if (Math.hypot(pX+22-it.x, playerY+35-it.y) < 35) { if (it.type==='coin') curCoins += cMult; else if (it.type==='sPower') { pTimer = 300; sMult = 3; cMult = 1; } else if (it.type==='cPower') { pTimer = 300; cMult = 3; sMult = 1; } items.splice(i, 1); }
+                if (it.y > 650) items.splice(i,1);
+            });
+
+            particles.forEach((p, i) => {
+                p.x += p.vx; p.y += p.vy; p.life -= 0.02;
+                if(p.life <= 0) particles.splice(i, 1);
+                ctx.fillStyle = p.color; ctx.globalAlpha = p.life;
+                ctx.fillRect(p.x, p.y, p.life*8, p.life*8); ctx.globalAlpha = 1;
+            });
+
+            document.getElementById('uiScore').innerText = "SCORE: " + Math.floor(score);
+            document.getElementById('uiRight').innerText = (mode === 'normal') ? "💰 " + curCoins : "HP: " + pHP;
+            requestAnimationFrame(loop);
+        }
+
+        function end(m, win) {
+            gameActive = false; document.getElementById('gameContainer').classList.add('shake');
+            setTimeout(() => {
+                document.getElementById('gameContainer').classList.remove('shake');
+                coins += curCoins; if (win) { coins += 8; if(mode==='police') mP++; else mT++; }
+                if (score > hiScore) hiScore = score;
+                localStorage.setItem('sr_c', coins); localStorage.setItem('sr_h', hiScore); localStorage.setItem('sr_mp', mP); localStorage.setItem('sr_mt', mT);
+                document.getElementById('resMsg').innerText = m; document.getElementById('resMsg').style.color = win ? '#00ff88' : '#ff4757';
+                document.getElementById('gameOverScreen').classList.remove('hidden'); 
+                document.getElementById('btnRetry').onclick = () => transitionTo('game', mode);
+            }, 400);
+        }
+
+        function drawCar(x, y, c, type) {
+            let carColor = c || '#e67e22'; if (type === 'police') carColor = '#222';
+            ctx.fillStyle = carColor; ctx.fillRect(x, y, 45, 75);
+            if (type === 'police') {
+                ctx.fillStyle = 'white'; ctx.fillRect(x, y + 25, 45, 25);
+                let blink = Math.floor(Date.now()/150) % 2;
+                ctx.fillStyle = blink === 0 ? 'red' : 'blue'; ctx.fillRect(x + 10, y + 35, 25, 5);
+            } else if (type === 'thief') {
+                ctx.fillStyle = 'black'; ctx.fillRect(x + 15, y, 5, 75); ctx.fillRect(x + 25, y, 5, 75);
+            }
+            ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(x + 5, y + 15, 35, 20);
+            ctx.fillStyle = (type === 'police') ? '#00d2ff' : 'yellow'; 
+            ctx.fillRect(x + 5, y, 10, 4); ctx.fillRect(x + 30, y, 10, 4);
+        }
+        updateUI();
+    </script>
+</body>
+</html>
